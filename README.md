@@ -114,7 +114,7 @@ because [semantic-release](https://semantic-release.org) derives the next versio
 | `feat!: ...`, or a `BREAKING CHANGE:` footer   | Major (0.1.0 → 1.0.0) |
 | `docs: ...`, `ci: ...`, `chore: ...` and so on | None                  |
 
-Once the tests on `main` have passed, the [release job](.releaserc.yaml) updates the version in
+Once the tests on `main` have passed, the [release job](.releaserc.json) updates the version in
 `Chart.yaml` and in the commands above, commits that to `main`, creates the tag and a GitHub release, and
 pushes the chart to `oci://ghcr.io/kaiehrhardt/charts/git-pages`. Do not change `version` or push tags
 manually. For a new git-pages release, update `appVersion` in a `fix` or `feat` commit.

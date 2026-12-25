@@ -101,22 +101,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-
       - name: Log in to the registry
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
-      # Configured in .releaserc.yaml.
+      # Configured in .releaserc.json.
       - name: Release
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          npx --yes \
-            --package semantic-release@26.0.3 \
-            --package @semantic-release/exec@8.0.1 \
-            --package @semantic-release/git@12.0.0 \
-            semantic-release
+        with:
+          # The action runs on Node 24, semantic-release 26 needs Node 26.
+          semantic_version: 25.0.9
+          extra_plugins: |
+            @semantic-release/exec@7.1.0
+            @semantic-release/git@11.0.1
+            conventional-changelog-conventionalcommits@9.3.1
