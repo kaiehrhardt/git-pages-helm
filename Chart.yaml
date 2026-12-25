@@ -13,3 +13,8 @@ sources:
   - https://github.com/kaiehrhardt/git-pages-helm
   - https://codeberg.org/git-pages/git-pages
 keywords: [git-pages, forgejo, gitea, static-site, pages]
+dependencies:
+  - name: rustfs
+    version: 1.1.0
+    repository: https://charts.rustfs.com
+    condition: rustfs.enabled

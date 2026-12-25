@@ -28,7 +28,7 @@ config:
   #   max-site-size: 128MB
 
 storage:
-  # -- `fs` (PersistentVolumeClaim) or `s3`.
+  # -- `fs` (PersistentVolumeClaim) or `s3`. Always `s3` with `rustfs.enabled`.
   type: fs
 
   fs:
@@ -63,6 +63,52 @@ storage:
     existingSecretKeys:
       accessKeyId: access-key-id
       secretAccessKey: secret-access-key
+
+  rustfs:
+    # -- Run a job before each installation and upgrade that creates `rustfs.secret.existingSecret`
+    # with random credentials, unless it already exists. Disable this if something else manages the
+    # Secret, such as External Secrets or SOPS.
+    generateSecret: true
+    secretJob:
+      image:
+        # Must contain kubectl and a shell.
+        repository: docker.io/alpine/kubectl
+        tag: 1.37.4
+        pullPolicy: IfNotPresent
+      resources: {}
+
+# Install RustFS, an S3-compatible object store, and use it as the storage. Endpoint, region and
+# credentials are configured automatically; `storage.s3.bucket` defaults to `git-pages`.
+# These are the values of the RustFS chart, see all of them with:
+#   helm show values rustfs --repo https://charts.rustfs.com
+rustfs:
+  enabled: false
+  # A single pod without redundancy. Switch both modes for a distributed setup, and set
+  # `replicaCount` and `drivesPerNode`.
+  mode:
+    standalone:
+      enabled: true
+    distributed:
+      enabled: false
+  replicaCount: 1
+  secret:
+    # -- Secret with the keys RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY. If empty, set
+    # `rustfs.secret.rustfs.access_key` and `secret_key` instead.
+    existingSecret: git-pages-rustfs
+  storageclass:
+    # -- Empty: cluster default.
+    name: ""
+    dataStorageSize: 10Gi
+  config:
+    rustfs:
+      # Log to stdout instead of a separate volume.
+      obs_log_directory: ""
+      console_enable: "false"
+  ingress:
+    enabled: false
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
 
 # Caddy as a sidecar, terminating TLS with certificates issued on demand for every published
 # domain. Use this for custom domains, and expose it with `service.type: LoadBalancer`.

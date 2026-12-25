@@ -20,7 +20,13 @@ helm upgrade pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0 \
   --namespace pages --values my-values.yaml
 ```
 
-From a clone of this repository, use `.` in place of the `oci://` URL and omit `--version`.
+From a clone of this repository, use `.` in place of the `oci://` URL and omit `--version`. Download the
+dependencies first:
+
+```console
+helm repo add rustfs https://charts.rustfs.com
+helm dependency build
+```
 
 All options are documented in [values.yaml](values.yaml). Everything under `config` is rendered to
 git-pages' `config.toml` with the same keys as in the
@@ -85,6 +91,33 @@ storage:
 
 Each replica caches site metadata. After publishing, the other replicas can serve the previous
 version, or a 404 for a new site, until `config.storage.s3.site-cache.max-age` (60s) has passed.
+
+### Bundled RustFS
+
+Without an existing object store, the chart can install [RustFS](https://rustfs.com) and connect
+git-pages to it. Endpoint, bucket and credentials are configured automatically:
+
+```yaml
+replicaCount: 2
+rustfs:
+  enabled: true
+  storageclass:
+    dataStorageSize: 50Gi
+```
+
+Everything under `rustfs` is passed to the
+[RustFS chart](https://github.com/rustfs/rustfs/tree/main/helm/rustfs).
+
+- RustFS runs as a single pod by default, so the storage is not redundant.
+- A job (a Helm hook) generates the credentials in the Secret `git-pages-rustfs`, unless it already
+  exists. It never changes an existing Secret, so this also works with Argo CD and Flux.
+- To manage the credentials yourself (External Secrets, SOPS, ...), create the Secret with the keys
+  `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`, and set `storage.rustfs.generateSecret: false`.
+- The Secret and the volume of RustFS are kept on `helm uninstall`.
+- During the installation, git-pages restarts a few times until RustFS is ready.
+- The first upgrade after the installation restarts RustFS once, because its chart only then sees the
+  generated credentials.
+- Sites are not migrated when switching from `storage.type: fs`.
 
 ## Notes
 

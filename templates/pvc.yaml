@@ -1,5 +1,5 @@
 {{- with .Values.storage.fs.persistence }}
-{{- if and (eq $.Values.storage.type "fs") .enabled (not .existingClaim) }}
+{{- if and (eq (include "git-pages.storageType" $) "fs") .enabled (not .existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

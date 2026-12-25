@@ -23,7 +23,7 @@ Administrative commands can be run in the pod, for example:
 
   kubectl -n {{ .Release.Namespace }} exec {{ $svc }}-0 -c git-pages -- git-pages -list-manifests
 
-{{- if and (eq .Values.storage.type "fs") (not .Values.storage.fs.persistence.enabled) }}
+{{- if and (eq (include "git-pages.storageType" .) "fs") (not .Values.storage.fs.persistence.enabled) }}
 
 WARNING: Persistence is disabled. All sites are lost when the pod is replaced.
 {{- end }}

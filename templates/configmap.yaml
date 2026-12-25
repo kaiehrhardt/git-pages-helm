@@ -14,14 +14,15 @@ data:
     {{- tpl .Values.caddy.caddyfile . | nindent 4 }}
     {{- else }}
     {
-    	{{- if eq .Values.storage.type "s3" }}
+    	{{- if eq (include "git-pages.storageType" .) "s3" }}
+    	{{- $s3 := include "git-pages.s3" . | fromYaml }}
     	storage s3 {
-    		host {{ .Values.storage.s3.endpoint | quote }}
+    		host {{ $s3.endpoint | quote }}
     		access_id "{env.PAGES_STORAGE_S3_ACCESS_KEY_ID}"
     		secret_key "{env.PAGES_STORAGE_S3_SECRET_ACCESS_KEY}"
-    		bucket {{ .Values.storage.s3.bucket | quote }}
+    		bucket {{ $s3.bucket | quote }}
     		prefix "ssl"
-    		insecure {{ .Values.storage.s3.insecure }}
+    		insecure {{ $s3.insecure }}
     	}
     	{{- else }}
     	storage file_system /app/data/caddy

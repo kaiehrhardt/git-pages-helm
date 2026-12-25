@@ -72,14 +72,54 @@ Usage: include "git-pages.toml" (dict "path" "" "table" $dict)
 {{- end }}
 {{- end }}
 
+{{/* The bundled RustFS implies S3 storage. */}}
+{{- define "git-pages.storageType" -}}
+{{- ternary "s3" .Values.storage.type .Values.rustfs.enabled }}
+{{- end }}
+
+{{/*
+Effective S3 settings, either from `storage.s3` or derived from the bundled RustFS.
+Usage: include "git-pages.s3" . | fromYaml
+*/}}
+{{- define "git-pages.s3" -}}
+{{- $s3 := .Values.storage.s3 }}
+{{- if .Values.rustfs.enabled }}
+{{- /* Evaluated in the context of the subchart, so that its name overrides are respected. */}}
+{{- $rustfs := .Subcharts.rustfs }}
+{{- toYaml (dict
+  "endpoint" (printf "%s-svc:%d" (include "rustfs.fullname" $rustfs) (int $rustfs.Values.service.endpoint.port))
+  "region" ($rustfs.Values.config.rustfs.region | default "us-east-1")
+  "bucket" ($s3.bucket | default "git-pages")
+  "insecure" true
+  "bucketLookup" "path"
+  "secretName" (include "rustfs.secretName" $rustfs)
+  "secretKeys" (dict "accessKeyId" "RUSTFS_ACCESS_KEY" "secretAccessKey" "RUSTFS_SECRET_KEY")) }}
+{{- else }}
+{{- $secretName := printf "%s-s3" (include "git-pages.fullname" .) }}
+{{- $secretKeys := dict "accessKeyId" "access-key-id" "secretAccessKey" "secret-access-key" }}
+{{- if $s3.existingSecret }}
+{{- $secretName = $s3.existingSecret }}
+{{- $secretKeys = $s3.existingSecretKeys }}
+{{- end }}
+{{- toYaml (dict
+  "endpoint" $s3.endpoint
+  "region" $s3.region
+  "bucket" $s3.bucket
+  "insecure" $s3.insecure
+  "bucketLookup" $s3.bucketLookup
+  "secretName" $secretName
+  "secretKeys" $secretKeys) }}
+{{- end }}
+{{- end }}
+
 {{- define "git-pages.config" -}}
 {{- $server := dict
   "pages" "tcp/:3000"
   "proxy" (ternary "tcp/:3001" "tcp/localhost:3001" .Values.service.exposeDomainCheck)
   "metrics" "tcp/:3002" }}
-{{- $storage := dict "type" .Values.storage.type }}
-{{- if eq .Values.storage.type "s3" }}
-{{- with .Values.storage.s3 }}
+{{- $storage := dict "type" (include "git-pages.storageType" .) }}
+{{- if eq $storage.type "s3" }}
+{{- with include "git-pages.s3" . | fromYaml }}
 {{- $_ := set $storage "s3" (dict
   "endpoint" .endpoint
   "region" .region
@@ -99,22 +139,18 @@ Usage: include "git-pages.toml" (dict "path" "" "table" $dict)
 {{- end }}
 
 {{- define "git-pages.s3Env" -}}
-{{- if eq .Values.storage.type "s3" }}
-{{- $secret := .Values.storage.s3.existingSecret | default (printf "%s-s3" (include "git-pages.fullname" .)) }}
-{{- $keys := dict "accessKeyId" "access-key-id" "secretAccessKey" "secret-access-key" }}
-{{- if .Values.storage.s3.existingSecret }}
-{{- $keys = .Values.storage.s3.existingSecretKeys }}
-{{- end }}
+{{- if eq (include "git-pages.storageType" .) "s3" }}
+{{- $s3 := include "git-pages.s3" . | fromYaml }}
 - name: PAGES_STORAGE_S3_ACCESS_KEY_ID
   valueFrom:
     secretKeyRef:
-      name: {{ $secret }}
-      key: {{ $keys.accessKeyId }}
+      name: {{ $s3.secretName }}
+      key: {{ $s3.secretKeys.accessKeyId }}
 - name: PAGES_STORAGE_S3_SECRET_ACCESS_KEY
   valueFrom:
     secretKeyRef:
-      name: {{ $secret }}
-      key: {{ $keys.secretAccessKey }}
+      name: {{ $s3.secretName }}
+      key: {{ $s3.secretKeys.secretAccessKey }}
 {{- end }}
 {{- end }}
 
@@ -125,7 +161,7 @@ Usage: include "git-pages.toml" (dict "path" "" "table" $dict)
     name: {{ include "git-pages.fullname" . }}
 - name: tmp
   emptyDir: {}
-{{- if eq .Values.storage.type "fs" }}
+{{- if eq (include "git-pages.storageType" .) "fs" }}
 - name: data
   {{- if .Values.storage.fs.persistence.enabled }}
   persistentVolumeClaim:
@@ -144,7 +180,7 @@ Usage: include "git-pages.toml" (dict "path" "" "table" $dict)
 # Repositories are cloned here during updates.
 - name: tmp
   mountPath: /tmp
-{{- if eq .Values.storage.type "fs" }}
+{{- if eq (include "git-pages.storageType" .) "fs" }}
 - name: data
   mountPath: /app/data
 {{- end }}
@@ -157,7 +193,17 @@ Usage: include "git-pages.toml" (dict "path" "" "table" $dict)
 {{- if or (hasKey $configS3 "access-key-id") (hasKey $configS3 "secret-access-key") }}
 {{- fail "config.storage.s3 must not contain credentials; use storage.s3.accessKeyId/secretAccessKey or storage.s3.existingSecret" }}
 {{- end }}
-{{- if eq .Values.storage.type "s3" }}
+{{- if .Values.rustfs.enabled }}
+{{- if or $s3.endpoint $s3.accessKeyId $s3.secretAccessKey $s3.existingSecret }}
+{{- fail "rustfs.enabled sets the S3 endpoint and credentials itself; of storage.s3, only bucket can be used with it" }}
+{{- end }}
+{{- if or .Values.rustfs.tls.enabled .Values.rustfs.mtls.enabled }}
+{{- fail "rustfs.tls and rustfs.mtls are not supported; git-pages talks to the bundled RustFS over plain HTTP" }}
+{{- end }}
+{{- if eq (include "git-pages.fullname" .) (include "rustfs.fullname" .Subcharts.rustfs) }}
+{{- fail "git-pages and RustFS would use the same resource names; set fullnameOverride or rustfs.fullnameOverride" }}
+{{- end }}
+{{- else if eq .Values.storage.type "s3" }}
 {{- if not (and $s3.endpoint $s3.bucket) }}
 {{- fail "storage.type=s3 requires storage.s3.endpoint and storage.s3.bucket" }}
 {{- end }}
