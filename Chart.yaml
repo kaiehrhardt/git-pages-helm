@@ -9,5 +9,7 @@ appVersion: "0.10.2"
 kubeVersion: ">=1.28.0-0"
 home: https://codeberg.org/git-pages/git-pages
 sources:
+  # First, because Helm uses it as the source of the OCI artifact.
+  - https://github.com/kaiehrhardt/git-pages-helm
   - https://codeberg.org/git-pages/git-pages
 keywords: [git-pages, forgejo, gitea, static-site, pages]

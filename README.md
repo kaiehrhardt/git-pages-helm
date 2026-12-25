@@ -3,9 +3,24 @@
 Deploys [git-pages](https://codeberg.org/git-pages/git-pages), a static site server for Git forges.
 Requires Kubernetes 1.28 or newer. This is not an official chart of the git-pages project.
 
+## Installation
+
+The chart is published as an OCI artifact in the GitHub Container Registry:
+
 ```console
-helm install pages . --namespace pages --create-namespace --values my-values.yaml
+helm install pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0 \
+  --namespace pages --create-namespace --values my-values.yaml
 ```
+
+To list all options, or to upgrade an existing release:
+
+```console
+helm show values oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0
+helm upgrade pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0 \
+  --namespace pages --values my-values.yaml
+```
+
+From a clone of this repository, use `.` in place of the `oci://` URL and omit `--version`.
 
 All options are documented in [values.yaml](values.yaml). Everything under `config` is rendered to
 git-pages' `config.toml` with the same keys as in the
@@ -81,6 +96,28 @@ version, or a 404 for a new site, until `config.storage.s3.site-cache.max-age` (
 - git-pages derives its heap limit from the memory limit, so consider setting `resources`.
 - Never set `PAGES_INSECURE` outside of tests: it lets anyone publish.
 - `ci/` contains example values used to test the chart.
+
+## Development and releases
+
+The [workflow](.github/workflows/chart.yaml) lints the chart, validates the manifests for all values
+in `ci/`, and installs it in a kind cluster for every pull request and every push to `main`.
+
+To release a new version:
+
+1. Update `version` in `Chart.yaml` (and `appVersion` for a new git-pages release), as well as the
+   version in the commands above, and merge that to `main`.
+2. Push a tag with the same version and a leading `v`:
+
+   ```console
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+Once the tests have passed, the chart is pushed to `oci://ghcr.io/kaiehrhardt/charts/git-pages`. The
+workflow fails if the tag and `version` differ. No secrets need to be configured.
+
+After the very first release, the package is private. To allow installing it without logging in, set
+its visibility to public in the package settings on GitHub.
 
 ## License
 
