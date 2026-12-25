@@ -81,3 +81,7 @@ version, or a 404 for a new site, until `config.storage.s3.site-cache.max-age` (
 - git-pages derives its heap limit from the memory limit, so consider setting `resources`.
 - Never set `PAGES_INSECURE` outside of tests: it lets anyone publish.
 - `ci/` contains example values used to test the chart.
+
+## License
+
+This chart is licensed under the [MIT License](LICENSE). git-pages itself is licensed under 0BSD.
