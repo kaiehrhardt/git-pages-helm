@@ -4,4 +4,4 @@
 *.tgz
 ci/
 .github/
-.releaserc.yaml
+.releaserc.json
