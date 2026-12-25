@@ -1,0 +1,28 @@
+config:
+  wildcard:
+    - domain: pages.example.org
+      preview-domain: preview.example.org
+      clone-url: https://git.example.org/<user>/<project>.git
+      index-repo: pages
+      authorization: forgejo
+      max-preview-lifetime: 7
+  limits:
+    concurrent-uploads: 1048576
+    max-heap-size-ratio: 0.5
+    allowed-custom-headers: [X-Clacks-Overhead, Cross-Origin-Opener-Policy]
+    forbidden-domains: []
+    allow-expiration: true
+  audit:
+    collect: true
+maintenance:
+  expireSites: {enabled: true}
+  expireAudit: {enabled: true}
+service:
+  exposeDomainCheck: true
+ingress:
+  enabled: true
+  className: nginx
+  hosts: ["*.pages.example.org"]
+  tls:
+    - secretName: pages-tls
+      hosts: ["*.pages.example.org"]

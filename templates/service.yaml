@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "git-pages.fullname" . }}
+  labels:
+    {{- include "git-pages.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  {{- with .Values.service.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  {{- with .Values.service.loadBalancerClass }}
+  loadBalancerClass: {{ . }}
+  {{- end }}
+  ports:
+    - name: http
+      port: {{ .Values.service.httpPort }}
+      targetPort: {{ ternary "caddy-http" "pages" .Values.caddy.enabled }}
+    {{- if .Values.caddy.enabled }}
+    - name: https
+      port: {{ .Values.service.httpsPort }}
+      targetPort: caddy-https
+    {{- end }}
+  selector:
+    {{- include "git-pages.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+---
+# Cluster-internal ports, and the governing service of the StatefulSet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "git-pages.fullname" . }}-internal
+  labels:
+    {{- include "git-pages.labels" . | nindent 4 }}
+    app.kubernetes.io/component: internal
+spec:
+  clusterIP: None
+  ports:
+    - name: metrics
+      port: 3002
+      targetPort: metrics
+    {{- if .Values.service.exposeDomainCheck }}
+    - name: domain-check
+      port: 3001
+      targetPort: domain-check
+    {{- end }}
+  selector:
+    {{- include "git-pages.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: server

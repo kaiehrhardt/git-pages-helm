@@ -1,0 +1,166 @@
+# A StatefulSet because pods sharing a ReadWriteOnce volume must be replaced one after another,
+# and because the pod index provides the unique node ID that audit records need.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "git-pages.fullname" . }}
+  labels:
+    {{- include "git-pages.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  serviceName: {{ include "git-pages.fullname" . }}-internal
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "git-pages.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- include "git-pages.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+    spec:
+      serviceAccountName: {{ include "git-pages.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      # Variables of services called "pages" could otherwise clash with git-pages' own PAGES_*.
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: git-pages
+          image: {{ include "git-pages.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [git-pages]
+          env:
+            {{- if not (hasKey (.Values.config.audit | default dict) "node-id") }}
+            - name: PAGES_AUDIT_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+            {{- end }}
+            {{- include "git-pages.s3Env" . | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: pages
+              containerPort: 3000
+            {{- if .Values.service.exposeDomainCheck }}
+            - name: domain-check
+              containerPort: 3001
+            {{- end }}
+            - name: metrics
+              containerPort: 3002
+          # git-pages has no health endpoint independent of a published site. The metrics endpoint
+          # starts responding once the storage backend is initialized.
+          startupProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 2
+            timeoutSeconds: 2
+            # With S3, all sites are enumerated on startup.
+            failureThreshold: 150
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 5
+          # git-pages exits immediately on SIGTERM, so wait until no new requests are routed here.
+          lifecycle:
+            preStop:
+              exec:
+                command: [sleep, "5"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "git-pages.volumeMounts" . | nindent 12 }}
+        {{- if .Values.caddy.enabled }}
+        - name: caddy
+          image: {{ include "git-pages.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [caddy, run, --config, /app/Caddyfile, --adapter, caddyfile]
+          env:
+            - name: HOME
+              value: /tmp
+            {{- include "git-pages.s3Env" . | nindent 12 }}
+          ports:
+            - name: caddy-http
+              containerPort: 8080
+            - name: caddy-https
+              containerPort: 8443
+          readinessProbe:
+            tcpSocket:
+              port: caddy-https
+          lifecycle:
+            preStop:
+              exec:
+                command: [sleep, "4"]
+          resources:
+            {{- toYaml .Values.caddy.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/Caddyfile
+              subPath: Caddyfile
+              readOnly: true
+            - name: caddy-tmp
+              mountPath: /tmp
+            {{- if eq .Values.storage.type "fs" }}
+            - name: data
+              mountPath: /app/data
+            {{- end }}
+        {{- end }}
+      volumes:
+        {{- include "git-pages.volumes" . | nindent 8 }}
+        {{- if .Values.caddy.enabled }}
+        - name: caddy-tmp
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

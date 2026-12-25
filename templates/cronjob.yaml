@@ -1,0 +1,85 @@
+{{- $jobs := dict
+  "expire-sites" (dict "values" .Values.maintenance.expireSites "args" (list "-expire-sites"))
+  "expire-audit" (dict "values" .Values.maintenance.expireAudit "args" (list "-audit-expire" (toString .Values.maintenance.expireAudit.days))) }}
+{{- $sameNode := and (eq .Values.storage.type "fs") (not (has "ReadWriteMany" .Values.storage.fs.persistence.accessModes)) }}
+{{- range $name, $job := $jobs }}
+{{- if $job.values.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "git-pages.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "git-pages.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: maintenance
+spec:
+  schedule: {{ $job.values.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "git-pages.selectorLabels" $ | nindent 12 }}
+            app.kubernetes.io/component: maintenance
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "git-pages.serviceAccountName" $ }}
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          {{- with $.Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml $.Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: git-pages
+              image: {{ include "git-pages.image" $ | quote }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              command: [git-pages]
+              args: {{ toJson $job.args }}
+              env:
+                {{- include "git-pages.s3Env" $ | nindent 16 }}
+                {{- with $.Values.extraEnv }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
+                # The highest valid ID; the server pods count up from 0.
+                - name: PAGES_AUDIT_NODE_ID
+                  value: "63"
+              {{- with $.Values.extraEnvFrom }}
+              envFrom:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              resources:
+                {{- toYaml $.Values.maintenance.resources | nindent 16 }}
+              securityContext:
+                {{- toYaml $.Values.securityContext | nindent 16 }}
+              volumeMounts:
+                {{- include "git-pages.volumeMounts" $ | nindent 16 }}
+          volumes:
+            {{- include "git-pages.volumes" $ | nindent 12 }}
+          {{- if $sameNode }}
+          # A ReadWriteOnce volume can only be mounted on the node the server is running on.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      {{- include "git-pages.selectorLabels" $ | nindent 22 }}
+                      app.kubernetes.io/component: server
+          {{- end }}
+          {{- with $.Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
+{{- end }}

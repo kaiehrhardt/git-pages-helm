@@ -1,0 +1,173 @@
+# -- Number of pods. More than one requires `storage.type: s3`, or a ReadWriteMany volume.
+replicaCount: 1
+
+image:
+  repository: codeberg.org/git-pages/git-pages
+  # -- Defaults to the chart's appVersion. Note: tags have no leading "v".
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# -- git-pages configuration, rendered to config.toml. Uses the same (kebab-case) keys as upstream:
+# https://codeberg.org/git-pages/git-pages/src/branch/main/conf/config.example.toml
+# The chart itself sets [server].pages/proxy/metrics, [storage].type, [storage.fs].root and the
+# connection settings in [storage.s3]; use the `storage` values below for those.
+# This ends up in a ConfigMap: do not put credentials here.
+config:
+  log-format: text
+  # wildcard:
+  #   - domain: pages.example.org
+  #     clone-url: https://git.example.org/<user>/<project>.git
+  #     index-repo: pages
+  #     index-repo-branch: main
+  #     authorization: forgejo
+  # limits:
+  #   max-site-size: 128MB
+
+storage:
+  # -- `fs` (PersistentVolumeClaim) or `s3`.
+  type: fs
+
+  fs:
+    persistence:
+      # -- If disabled, all sites are lost whenever the pod is replaced.
+      enabled: true
+      # -- Use an existing claim instead of creating one.
+      existingClaim: ""
+      # -- Empty: cluster default. "-": no dynamic provisioning.
+      storageClass: ""
+      accessModes: [ReadWriteOnce]
+      size: 10Gi
+      annotations:
+        # Keep the published sites on `helm uninstall`.
+        helm.sh/resource-policy: keep
+
+  s3:
+    # -- Host name (and port), without a scheme.
+    endpoint: ""
+    region: ""
+    # -- Created on startup if it does not exist.
+    bucket: ""
+    # -- Use plain HTTP to talk to the endpoint.
+    insecure: false
+    # -- `auto`, `dns` or `path`.
+    bucketLookup: auto
+    # -- Credentials; stored in a Secret created by the chart.
+    accessKeyId: ""
+    secretAccessKey: ""
+    # -- Use an existing Secret instead.
+    existingSecret: ""
+    existingSecretKeys:
+      accessKeyId: access-key-id
+      secretAccessKey: secret-access-key
+
+# Caddy as a sidecar, terminating TLS with certificates issued on demand for every published
+# domain. Use this for custom domains, and expose it with `service.type: LoadBalancer`.
+# Without it, git-pages serves plain HTTP and TLS is left to your Ingress or Gateway.
+caddy:
+  enabled: false
+  # -- Contact address for the ACME account.
+  email: ""
+  # -- ACME directory URL; defaults to Caddy's own (Let's Encrypt). For testing, use
+  # https://acme-staging-v02.api.letsencrypt.org/directory
+  acmeCA: ""
+  # -- Replace the generated Caddyfile entirely (evaluated as a template). It must listen on
+  # ports 8080 and 8443.
+  caddyfile: ""
+  resources: {}
+
+service:
+  type: ClusterIP
+  annotations: {}
+  httpPort: 80
+  # -- Only used with `caddy.enabled`.
+  httpsPort: 443
+  # -- Set to `Local` to preserve client IP addresses.
+  externalTrafficPolicy: ""
+  loadBalancerClass: ""
+  # -- Also expose the endpoint that answers whether a domain is served (`/?domain=...`), for the
+  # on-demand TLS of a Caddy outside of this chart. It is unauthenticated and lists all domains.
+  exposeDomainCheck: false
+
+# Uploads can be as large as [limits].max-site-size (128 MB by default), so raise the body size
+# limit of your ingress controller, e.g. nginx.ingress.kubernetes.io/proxy-body-size.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # -- Wildcards such as "*.pages.example.org" are allowed.
+  hosts: []
+  tls: []
+  #  - secretName: pages-example-org-tls
+  #    hosts: ["*.pages.example.org"]
+
+# Gateway API
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs: []
+  #  - name: gateway
+  #    namespace: gateway-system
+  hostnames: []
+
+metrics:
+  # Metrics are always served on port 3002 of the pods.
+  serviceMonitor:
+    enabled: false
+    labels: {}
+    interval: 30s
+
+# Periodic maintenance jobs.
+maintenance:
+  # Remove expired sites. Needed with [limits].allow-expiration or [[wildcard]].max-preview-lifetime.
+  expireSites:
+    enabled: false
+    schedule: "17 * * * *"
+  # Remove old audit records. Useful with [audit].collect.
+  expireAudit:
+    enabled: false
+    schedule: "43 3 * * *"
+    days: 90
+  resources: {}
+
+# -- Setting a memory limit is recommended: git-pages derives its heap limit from it.
+resources: {}
+#  requests: {cpu: 50m, memory: 256Mi}
+#  limits: {memory: 1Gi}
+
+# -- Additional environment variables, e.g. any `PAGES_*` setting (they override `config`).
+extraEnv: []
+extraEnvFrom: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+terminationGracePeriodSeconds: 30
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

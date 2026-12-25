@@ -1,0 +1,13 @@
+apiVersion: v2
+name: git-pages
+description: Static site server for Git forges (a GitHub Pages replacement)
+type: application
+version: 0.1.0
+# Upstream publishes image tags without the leading "v".
+appVersion: "0.10.2"
+# The pod-index label used for unique audit node IDs needs Kubernetes 1.28.
+kubeVersion: ">=1.28.0-0"
+home: https://codeberg.org/git-pages/git-pages
+sources:
+  - https://codeberg.org/git-pages/git-pages
+keywords: [git-pages, forgejo, gitea, static-site, pages]

@@ -1,0 +1,4 @@
+httpRoute:
+  enabled: true
+  parentRefs: [{name: gateway}]
+  hostnames: ["*.pages.example.org"]
