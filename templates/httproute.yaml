@@ -11,7 +11,11 @@ metadata:
   {{- end }}
 spec:
   parentRefs:
-    {{- toYaml .Values.httpRoute.parentRefs | nindent 4 }}
+    {{- with .Values.httpRoute.parentRefs }}
+    {{- toYaml . | nindent 4 }}
+    {{- else }}
+    - name: {{ include "git-pages.fullname" . }}
+    {{- end }}
   {{- with .Values.httpRoute.hostnames }}
   hostnames:
     {{- toYaml . | nindent 4 }}

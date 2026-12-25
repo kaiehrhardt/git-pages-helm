@@ -232,7 +232,13 @@ Usage: include "git-pages.s3" . | fromYaml
 {{- if and .Values.ingress.enabled (not .Values.ingress.hosts) }}
 {{- fail "ingress.enabled requires ingress.hosts" }}
 {{- end }}
-{{- if and .Values.httpRoute.enabled (not .Values.httpRoute.parentRefs) }}
-{{- fail "httpRoute.enabled requires httpRoute.parentRefs" }}
+{{- if and .Values.gateway.enabled (not .Values.httpRoute.enabled) }}
+{{- fail "gateway.enabled requires httpRoute.enabled" }}
+{{- end }}
+{{- if and .Values.gateway.enabled (not (and .Values.gateway.className .Values.gateway.listeners)) }}
+{{- fail "gateway.enabled requires gateway.className and gateway.listeners" }}
+{{- end }}
+{{- if and .Values.httpRoute.enabled (not (or .Values.httpRoute.parentRefs .Values.gateway.enabled)) }}
+{{- fail "httpRoute.enabled requires httpRoute.parentRefs or gateway.enabled" }}
 {{- end }}
 {{- end }}
