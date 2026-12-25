@@ -129,7 +129,7 @@ spec:
           resources:
             {{- toYaml .Values.caddy.resources | nindent 12 }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
+            {{- toYaml .Values.caddy.securityContext | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /app/Caddyfile
