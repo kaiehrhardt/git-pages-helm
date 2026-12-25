@@ -4,7 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v*"]
 
 permissions:
   contents: read
@@ -87,32 +86,37 @@ jobs:
           kubectl --namespace pages describe pods
           kubectl --namespace pages logs test-git-pages-0 --all-containers --prefix
 
-  publish:
-    if: github.ref_type == 'tag'
+  release:
+    if: github.event_name == 'push'
     needs: [lint, install]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # semantic-release needs all tags and commits.
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Check that the tag matches the chart version
-        run: |
-          version="$(helm show chart . | sed -n 's/^version: //p')"
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Chart.yaml"
-            exit 1
-          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
 
-      - name: Package and push
+      - name: Log in to the registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+
+      # Configured in .releaserc.yaml.
+      - name: Release
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          helm package . --destination /tmp/package
-          helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
-          # Registry paths must be lowercase.
-          helm push /tmp/package/*.tgz "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          npx --yes \
+            --package semantic-release@26.0.3 \
+            --package @semantic-release/exec@8.0.1 \
+            --package @semantic-release/git@12.0.0 \
+            semantic-release

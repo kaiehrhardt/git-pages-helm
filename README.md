@@ -102,19 +102,25 @@ version, or a 404 for a new site, until `config.storage.s3.site-cache.max-age` (
 The [workflow](.github/workflows/chart.yaml) lints the chart, validates the manifests for all values
 in `ci/`, and installs it in a kind cluster for every pull request and every push to `main`.
 
-To release a new version:
+Commit messages and pull request titles must follow
+[Conventional Commits](https://www.conventionalcommits.org/). This is checked for every pull request,
+because [semantic-release](https://semantic-release.org) derives the next version from the commits on
+`main`:
 
-1. Update `version` in `Chart.yaml` (and `appVersion` for a new git-pages release), as well as the
-   version in the commands above, and merge that to `main`.
-2. Push a tag with the same version and a leading `v`:
+| Commit                                         | Release               |
+| ---------------------------------------------- | --------------------- |
+| `fix: ...`, `perf: ...`                        | Patch (0.1.0 → 0.1.1) |
+| `feat: ...`                                    | Minor (0.1.0 → 0.2.0) |
+| `feat!: ...`, or a `BREAKING CHANGE:` footer   | Major (0.1.0 → 1.0.0) |
+| `docs: ...`, `ci: ...`, `chore: ...` and so on | None                  |
 
-   ```console
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
+Once the tests on `main` have passed, the [release job](.releaserc.yaml) updates the version in
+`Chart.yaml` and in the commands above, commits that to `main`, creates the tag and a GitHub release, and
+pushes the chart to `oci://ghcr.io/kaiehrhardt/charts/git-pages`. Do not change `version` or push tags
+manually. For a new git-pages release, update `appVersion` in a `fix` or `feat` commit.
 
-Once the tests have passed, the chart is pushed to `oci://ghcr.io/kaiehrhardt/charts/git-pages`. The
-workflow fails if the tag and `version` differ. No secrets need to be configured.
+No secrets need to be configured. The release job pushes to `main` with the `GITHUB_TOKEN`, so a branch
+protection rule that requires pull requests would block it.
 
 After the very first release, the package is private. To allow installing it without logging in, set
 its visibility to public in the package settings on GitHub.

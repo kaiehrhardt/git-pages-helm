@@ -1,0 +1,23 @@
+branches: [main]
+plugins:
+  - - "@semantic-release/commit-analyzer"
+    - preset: conventionalcommits
+  - - "@semantic-release/release-notes-generator"
+    - preset: conventionalcommits
+  - - "@semantic-release/exec"
+    # ${...} is replaced by semantic-release, not by the shell.
+    - prepareCmd: >-
+        sed -i 's/^version: .*/version: ${nextRelease.version}/' Chart.yaml &&
+        sed -i 's/--version [0-9][^ ]*/--version ${nextRelease.version}/' README.md &&
+        helm package . --destination /tmp/package
+      publishCmd: >-
+        helm push /tmp/package/git-pages-${nextRelease.version}.tgz oci://ghcr.io/kaiehrhardt/charts
+  # After exec, so that the release commit contains the new version.
+  - - "@semantic-release/git"
+    - assets: [Chart.yaml, README.md]
+      message: "chore(release): ${nextRelease.version} [skip ci]"
+  - - "@semantic-release/github"
+    # Comments and labels would need write access to issues and pull requests.
+    - successCommentCondition: false
+      failCommentCondition: false
+      releasedLabels: false
