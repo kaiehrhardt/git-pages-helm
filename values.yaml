@@ -157,10 +157,27 @@ ingress:
   #  - secretName: pages-example-org-tls
   #    hosts: ["*.pages.example.org"]
 
+# Create a Gateway for the HTTPRoute, instead of using an existing one. Requires `httpRoute.enabled`.
+gateway:
+  enabled: false
+  # -- Name of the GatewayClass, e.g. `cilium`.
+  className: ""
+  annotations: {}
+  # -- Listeners, as in the Gateway API.
+  listeners: []
+  #  - name: https
+  #    protocol: HTTPS
+  #    port: 443
+  #    hostname: "*.pages.example.org"
+  #    tls:
+  #      certificateRefs:
+  #        - name: pages-example-org-tls
+
 # Gateway API
 httpRoute:
   enabled: false
   annotations: {}
+  # -- Gateways to attach to. Empty: the Gateway of this chart, with `gateway.enabled`.
   parentRefs: []
   #  - name: gateway
   #    namespace: gateway-system

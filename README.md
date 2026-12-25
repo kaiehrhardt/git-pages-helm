@@ -57,7 +57,48 @@ ingress:
       hosts: ["*.pages.example.org"]
 ```
 
-For the Gateway API, use `httpRoute` instead.
+For the Gateway API, use `httpRoute` instead, as shown below.
+
+### Gateway API with Cilium
+
+The chart can create the Gateway along with the HTTPRoute. This example uses
+[Cilium](https://docs.cilium.io/en/stable/network/servicemesh/gateway-api/gateway-api/), which needs
+the CRDs of the Gateway API, and `kubeProxyReplacement=true` and `gatewayAPI.enabled=true` in its Helm
+values. The Gateway gets its address from a LoadBalancer service, so your cloud provider or
+[Cilium's LB IPAM](https://docs.cilium.io/en/stable/network/lb-ipam/) has to assign one.
+
+```yaml
+# In addition to config.wildcard, as above.
+gateway:
+  enabled: true
+  className: cilium
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.pages.example.org"
+      tls:
+        certificateRefs:
+          - name: pages-wildcard-tls
+httpRoute:
+  enabled: true
+  hostnames: ["*.pages.example.org"]
+```
+
+The wildcard certificate must exist as the Secret `pages-wildcard-tls` in the namespace of the release.
+
+To use an existing Gateway, omit `gateway` and set `httpRoute.parentRefs`. If the Gateway is in another
+namespace, its listener must allow routes from the namespace of the release (`allowedRoutes`):
+
+```yaml
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: my-gateway
+      namespace: gateway-system
+      sectionName: https
+  hostnames: ["*.pages.example.org"]
+```
 
 ## Custom domains with automatic certificates
 

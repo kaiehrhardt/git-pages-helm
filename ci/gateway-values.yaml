@@ -1,0 +1,21 @@
+config:
+  wildcard:
+    - domain: pages.example.org
+      clone-url: https://git.example.org/<user>/<project>.git
+      index-repo: pages
+      index-repo-branch: main
+      authorization: forgejo
+gateway:
+  enabled: true
+  className: cilium
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.pages.example.org"
+      tls:
+        certificateRefs:
+          - name: pages-wildcard-tls
+httpRoute:
+  enabled: true
+  hostnames: ["*.pages.example.org"]
