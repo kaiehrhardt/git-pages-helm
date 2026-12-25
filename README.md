@@ -8,15 +8,15 @@ Requires Kubernetes 1.28 or newer. This is not an official chart of the git-page
 The chart is published as an OCI artifact in the GitHub Container Registry:
 
 ```console
-helm install pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0 \
+helm install pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.2.0 \
   --namespace pages --create-namespace --values my-values.yaml
 ```
 
 To list all options, or to upgrade an existing release:
 
 ```console
-helm show values oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0
-helm upgrade pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.1.0 \
+helm show values oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.2.0
+helm upgrade pages oci://ghcr.io/kaiehrhardt/charts/git-pages --version 0.2.0 \
   --namespace pages --values my-values.yaml
 ```
 
