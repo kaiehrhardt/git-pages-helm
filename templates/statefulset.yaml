@@ -137,7 +137,7 @@ spec:
               readOnly: true
             - name: caddy-tmp
               mountPath: /tmp
-            {{- if eq .Values.storage.type "fs" }}
+            {{- if eq (include "git-pages.storageType" .) "fs" }}
             - name: data
               mountPath: /app/data
             {{- end }}

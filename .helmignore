@@ -1,7 +1,8 @@
 .git/
 .gitignore
 *.swp
-*.tgz
+# Only packages of this chart, not the dependencies in charts/.
+/*.tgz
 ci/
 .github/
 .releaserc.json

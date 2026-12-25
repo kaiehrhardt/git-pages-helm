@@ -22,6 +22,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Download dependencies
+        run: |
+          helm repo add rustfs https://charts.rustfs.com
+          helm dependency build
+
       - name: Install kubeconform
         env:
           VERSION: v0.8.0
@@ -52,6 +57,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Download dependencies
+        run: |
+          helm repo add rustfs https://charts.rustfs.com
+          helm dependency build
+
       - name: Create cluster
         run: |
           kind create cluster --wait 120s
@@ -79,12 +89,36 @@ jobs:
           kubectl --namespace pages exec test-git-pages-0 -c git-pages -- \
             git-pages -list-manifests | grep localhost
 
+      - name: Install with the bundled RustFS
+        run: |
+          credentials() { kubectl --namespace pages get secret git-pages-rustfs -o jsonpath='{.data}'; }
+
+          helm install s3 . --namespace pages --values ci/rustfs-values.yaml \
+            --values /tmp/insecure.yaml --wait --timeout 5m
+          before=$(credentials)
+
+          kubectl --namespace pages port-forward service/s3-git-pages 3001:80 &
+          trap 'kill %1' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 \
+            -X PUT -H "Content-Type: application/x-tar" --data-binary @/tmp/site.tar http://localhost:3001/
+          curl -fsS http://localhost:3001/ | grep -Fx "hello from CI"
+
+          # The generated credentials and the site must survive an upgrade.
+          helm upgrade s3 . --namespace pages --reset-values \
+            --values ci/rustfs-values.yaml --wait --timeout 5m
+          test "$before" = "$(credentials)"
+          kubectl --namespace pages exec s3-git-pages-0 -c git-pages -- \
+            git-pages -list-manifests | grep localhost
+
       - name: Show state on failure
         if: failure()
         run: |
           kubectl --namespace pages get all,pvc
           kubectl --namespace pages describe pods
-          kubectl --namespace pages logs test-git-pages-0 --all-containers --prefix
+          for name in git-pages rustfs; do
+            kubectl --namespace pages logs --selector "app.kubernetes.io/name=$name" \
+              --all-containers --prefix --tail 200
+          done
 
   release:
     if: github.event_name == 'push'
@@ -100,6 +134,11 @@ jobs:
           # semantic-release needs all tags and commits.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Download dependencies
+        run: |
+          helm repo add rustfs https://charts.rustfs.com
+          helm dependency build
 
       - name: Log in to the registry
         env:

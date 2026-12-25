@@ -1,7 +1,7 @@
 {{- $jobs := dict
   "expire-sites" (dict "values" .Values.maintenance.expireSites "args" (list "-expire-sites"))
   "expire-audit" (dict "values" .Values.maintenance.expireAudit "args" (list "-audit-expire" (toString .Values.maintenance.expireAudit.days))) }}
-{{- $sameNode := and (eq .Values.storage.type "fs") (not (has "ReadWriteMany" .Values.storage.fs.persistence.accessModes)) }}
+{{- $sameNode := and (eq (include "git-pages.storageType" .) "fs") (not (has "ReadWriteMany" .Values.storage.fs.persistence.accessModes)) }}
 {{- range $name, $job := $jobs }}
 {{- if $job.values.enabled }}
 ---
