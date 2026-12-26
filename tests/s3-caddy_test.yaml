@@ -83,6 +83,8 @@ tests:
       - lengthEqual:
           path: spec.template.spec.containers
           count: 2
+      - notExists:
+          path: spec.template.spec.initContainers
       - equal:
           path: spec.template.spec.containers[1].name
           value: caddy
