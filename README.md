@@ -173,8 +173,17 @@ Everything under `rustfs` is passed to the
 
 ## Development and releases
 
-The [workflow](.github/workflows/chart.yaml) lints the chart, validates the manifests for all values
-in `ci/`, and installs it in a kind cluster for every pull request and every push to `main`.
+The [workflow](.github/workflows/chart.yaml) runs the unit tests, lints the chart, validates the
+manifests for all values in `ci/`, and installs it in a kind cluster for every pull request and every
+push to `main`.
+
+The unit tests in `tests/` use [helm-unittest](https://github.com/helm-unittest/helm-unittest), with one
+suite for the default values, one for each file in `ci/`, and one for the validation of the values. With
+the plugin installed, and the dependencies downloaded as shown above, run them with:
+
+```console
+helm unittest --strict .
+```
 
 Commit messages and pull request titles must follow
 [Conventional Commits](https://www.conventionalcommits.org/). This is checked for every pull request,

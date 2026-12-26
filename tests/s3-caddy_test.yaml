@@ -1,0 +1,143 @@
+suite: S3 storage with the Caddy sidecar
+release:
+  name: test
+values:
+  - ../ci/s3-caddy-values.yaml
+tests:
+  - it: merges the S3 settings into the configuration
+    template: configmap.yaml
+    asserts:
+      - equal:
+          path: data["config.toml"]
+          value: |
+            log-format = "text"
+
+            [server]
+            metrics = "tcp/:3002"
+            pages = "tcp/:3000"
+            proxy = "tcp/localhost:3001"
+
+            [storage]
+            type = "s3"
+
+            [storage.s3]
+            bucket = "git-pages"
+            bucket-lookup = "auto"
+            endpoint = "s3:9000"
+            insecure = true
+            region = "us-east-1"
+
+            [storage.s3.blob-cache]
+            max-size = "128MB"
+
+  - it: keeps the certificates in the bucket
+    template: configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data.Caddyfile
+          pattern: storage s3 \{\s+host "s3:9000"
+      - matchRegex:
+          path: data.Caddyfile
+          pattern: bucket "git-pages"\s+prefix "ssl"\s+insecure true
+      - matchRegex:
+          path: data.Caddyfile
+          pattern: email admin@example\.org
+      - notMatchRegex:
+          path: data.Caddyfile
+          pattern: file_system
+
+  - it: keeps the credentials out of the ConfigMap
+    template: configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["config.toml"]
+          pattern: testkey|testsecret
+      - notMatchRegex:
+          path: data.Caddyfile
+          pattern: testkey|testsecret
+
+  - it: stores the credentials in a Secret
+    template: secret.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-git-pages-s3
+      - equal:
+          path: stringData
+          value:
+            access-key-id: testkey
+            secret-access-key: testsecret
+
+  - it: does not create a volume claim
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: passes the credentials to both containers
+    template: statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: caddy
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: &access-key
+            name: PAGES_STORAGE_S3_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: test-git-pages-s3
+                key: access-key-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: &secret-key
+            name: PAGES_STORAGE_S3_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: test-git-pages-s3
+                key: secret-access-key
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content: *access-key
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content: *secret-key
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+          any: true
+
+  - it: exposes Caddy with a load balancer
+    template: service.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer
+      - equal:
+          path: spec.externalTrafficPolicy
+          value: Local
+
+  - it: scrapes the internal service
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: git-pages
+                app.kubernetes.io/instance: test
+                app.kubernetes.io/component: internal
+            endpoints:
+              - port: metrics
+                interval: 30s

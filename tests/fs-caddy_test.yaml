@@ -1,0 +1,66 @@
+suite: filesystem storage with the Caddy sidecar
+release:
+  name: test
+values:
+  - ../ci/fs-caddy-values.yaml
+tests:
+  - it: keeps the certificates on the volume
+    template: configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data.Caddyfile
+          pattern: storage file_system /app/data/caddy
+      - matchRegex:
+          path: data.Caddyfile
+          pattern: permission http http://localhost:3001
+      - notMatchRegex:
+          path: data.Caddyfile
+          pattern: storage s3
+      # Not set, so Caddy uses its defaults.
+      - notMatchRegex:
+          path: data.Caddyfile
+          pattern: \b(email|acme_ca)\b
+
+  - it: runs Caddy next to git-pages
+    template: statefulset.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: caddy
+      - equal:
+          path: spec.template.spec.containers[1].command
+          value: [caddy, run, --config, /app/Caddyfile, --adapter, caddyfile]
+      - equal:
+          path: spec.template.spec.containers[1].securityContext.capabilities
+          value:
+            drop: [ALL]
+            add: [NET_BIND_SERVICE]
+      - contains:
+          path: spec.template.spec.containers[1].volumeMounts
+          content:
+            name: data
+            mountPath: /app/data
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: caddy-tmp
+            emptyDir: {}
+
+  - it: sends HTTP and HTTPS to Caddy
+    template: service.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: caddy-http
+            - name: https
+              port: 443
+              targetPort: caddy-https

@@ -4,5 +4,6 @@
 # Only packages of this chart, not the dependencies in charts/.
 /*.tgz
 ci/
+tests/
 .github/
 .releaserc.json
