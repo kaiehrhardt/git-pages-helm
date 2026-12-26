@@ -2,7 +2,7 @@ apiVersion: v2
 name: git-pages
 description: Static site server for Git forges (a GitHub Pages replacement)
 type: application
-version: 0.2.0
+version: 0.3.0
 # Upstream publishes image tags without the leading "v".
 appVersion: "0.10.2"
 # The pod-index label used for unique audit node IDs needs Kubernetes 1.28.
