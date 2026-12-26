@@ -43,6 +43,29 @@ spec:
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.rustfs.enabled }}
+      # git-pages exits if the storage is unreachable. The restarts would delay the startup, and can
+      # make `helm install --wait` fail.
+      initContainers:
+        - name: wait-for-rustfs
+          image: {{ include "git-pages.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until wget -q -T 2 -O /dev/null "http://$ENDPOINT/health/ready"; do
+                echo "waiting for RustFS at $ENDPOINT"
+                sleep 1
+              done
+          env:
+            - name: ENDPOINT
+              value: {{ (include "git-pages.s3" . | fromYaml).endpoint | quote }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      {{- end }}
       containers:
         - name: git-pages
           image: {{ include "git-pages.image" . | quote }}
