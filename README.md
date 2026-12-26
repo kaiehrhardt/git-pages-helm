@@ -155,7 +155,7 @@ Everything under `rustfs` is passed to the
 - To manage the credentials yourself (External Secrets, SOPS, ...), create the Secret with the keys
   `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`, and set `storage.rustfs.generateSecret: false`.
 - The Secret and the volume of RustFS are kept on `helm uninstall`.
-- During the installation, git-pages restarts a few times until RustFS is ready.
+- git-pages waits in an init container until RustFS is ready.
 - The first upgrade after the installation restarts RustFS once, because its chart only then sees the
   generated credentials.
 - Sites are not migrated when switching from `storage.type: fs`.
