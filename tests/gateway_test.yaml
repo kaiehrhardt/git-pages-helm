@@ -1,0 +1,38 @@
+suite: HTTPRoute with its own Gateway
+release:
+  name: test
+values:
+  - ../ci/gateway-values.yaml
+tests:
+  - it: creates the Gateway
+    template: gateway.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-git-pages
+      - equal:
+          path: spec
+          value:
+            gatewayClassName: cilium
+            listeners:
+              - name: https
+                protocol: HTTPS
+                port: 443
+                hostname: "*.pages.example.org"
+                tls:
+                  certificateRefs:
+                    - name: pages-wildcard-tls
+
+  - it: attaches the route to it
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            parentRefs:
+              - name: test-git-pages
+            hostnames: ["*.pages.example.org"]
+            rules:
+              - backendRefs:
+                  - name: test-git-pages
+                    port: 80

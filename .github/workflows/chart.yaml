@@ -49,6 +49,34 @@ jobs:
             echo "::endgroup::"
           done
 
+  unittest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download dependencies
+        run: |
+          helm repo add rustfs https://charts.rustfs.com
+          helm dependency build
+
+      # The plugin's binary also works on its own, independent of the Helm version of the runner.
+      - name: Install helm-unittest
+        env:
+          VERSION: 1.3.0
+          SHA256: 086174ce86e866266a70d1144764a8eac7dc04b9825141df09df0900773b040a
+        run: |
+          curl -fsSL --retry 3 -o /tmp/helm-unittest.tar.gz \
+            "https://github.com/helm-unittest/helm-unittest/releases/download/v$VERSION/helm-unittest-linux-amd64-$VERSION.tgz"
+          echo "$SHA256  /tmp/helm-unittest.tar.gz" | sha256sum --check
+          mkdir /tmp/helm-unittest
+          tar -xzf /tmp/helm-unittest.tar.gz -C /tmp/helm-unittest
+
+      - name: Run unit tests
+        run: /tmp/helm-unittest/untt-linux-amd64 --strict .
+
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -122,7 +150,7 @@ jobs:
 
   release:
     if: github.event_name == 'push'
-    needs: [lint, install]
+    needs: [lint, unittest, install]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

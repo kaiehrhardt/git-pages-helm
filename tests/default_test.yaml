@@ -1,0 +1,119 @@
+suite: default values
+release:
+  name: test
+tests:
+  - it: renders only the basic resources
+    templates:
+      - cronjob.yaml
+      - gateway.yaml
+      - httproute.yaml
+      - ingress.yaml
+      - rustfs-secret.yaml
+      - secret.yaml
+      - servicemonitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: stores sites on the filesystem and keeps the domain check internal
+    template: configmap.yaml
+    asserts:
+      - equal:
+          path: data["config.toml"]
+          value: |
+            log-format = "text"
+
+            [server]
+            metrics = "tcp/:3002"
+            pages = "tcp/:3000"
+            proxy = "tcp/localhost:3001"
+
+            [storage]
+            type = "fs"
+
+            [storage.fs]
+            root = "/app/data"
+      - notExists:
+          path: data.Caddyfile
+
+  - it: keeps the volume on uninstall
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-git-pages-data
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.resources.requests.storage
+          value: 10Gi
+      - notExists:
+          path: spec.storageClassName
+
+  - it: runs a single git-pages container
+    template: statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PAGES_AUDIT_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-git-pages-data
+
+  - it: uses the appVersion as the image tag
+    template: statefulset.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: codeberg.org/git-pages/git-pages:1.2.3
+
+  - it: exposes HTTP within the cluster
+    template: service.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: pages
+
+  - it: does not expose the domain check
+    template: service.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages-internal
+    asserts:
+      - equal:
+          path: spec.clusterIP
+          value: None
+      - equal:
+          path: spec.ports
+          value:
+            - name: metrics
+              port: 3002
+              targetPort: metrics

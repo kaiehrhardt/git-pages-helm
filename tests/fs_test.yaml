@@ -1,0 +1,140 @@
+suite: filesystem storage behind an Ingress
+release:
+  name: test
+values:
+  - ../ci/fs-values.yaml
+tests:
+  - it: renders the configuration as TOML
+    template: configmap.yaml
+    asserts:
+      # Integers must not become floats (`7.0`, `1.048576e+06`).
+      - equal:
+          path: data["config.toml"]
+          value: |
+            log-format = "text"
+
+            [audit]
+            collect = true
+
+            [limits]
+            allow-expiration = true
+            allowed-custom-headers = ["X-Clacks-Overhead","Cross-Origin-Opener-Policy"]
+            concurrent-uploads = 1048576
+            forbidden-domains = []
+            max-heap-size-ratio = 0.5
+
+            [server]
+            metrics = "tcp/:3002"
+            pages = "tcp/:3000"
+            proxy = "tcp/:3001"
+
+            [storage]
+            type = "fs"
+
+            [storage.fs]
+            root = "/app/data"
+
+            [[wildcard]]
+            authorization = "forgejo"
+            clone-url = "https://git.example.org/<user>/<project>.git"
+            domain = "pages.example.org"
+            index-repo = "pages"
+            max-preview-lifetime = 7
+            preview-domain = "preview.example.org"
+
+  - it: routes the Ingress to the service
+    template: ingress.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            ingressClassName: nginx
+            tls:
+              - secretName: pages-tls
+                hosts: ["*.pages.example.org"]
+            rules:
+              - host: "*.pages.example.org"
+                http:
+                  paths:
+                    - path: /
+                      pathType: Prefix
+                      backend:
+                        service:
+                          name: test-git-pages
+                          port:
+                            name: http
+
+  - it: exposes the domain check on the internal service
+    template: service.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages-internal
+    asserts:
+      - contains:
+          path: spec.ports
+          content:
+            name: domain-check
+            port: 3001
+            targetPort: domain-check
+
+  - it: exposes the domain check on the container
+    template: statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: domain-check
+            containerPort: 3001
+
+  - it: creates both maintenance jobs
+    template: cronjob.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      # The volume can only be mounted on the node of the server.
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution
+          value:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: git-pages
+                  app.kubernetes.io/instance: test
+                  app.kubernetes.io/component: server
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PAGES_AUDIT_NODE_ID
+            value: "63"
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-git-pages-data
+
+  - it: expires sites
+    template: cronjob.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages-expire-sites
+    asserts:
+      - equal:
+          path: spec.schedule
+          value: 17 * * * *
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [-expire-sites]
+
+  - it: expires audit records
+    template: cronjob.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-git-pages-expire-audit
+    asserts:
+      - equal:
+          path: spec.schedule
+          value: 43 3 * * *
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [-audit-expire, "90"]

@@ -1,0 +1,25 @@
+suite: HTTPRoute with an existing Gateway
+release:
+  name: test
+values:
+  - ../ci/httproute-values.yaml
+tests:
+  - it: attaches the route to the given Gateway
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            parentRefs:
+              - name: gateway
+            hostnames: ["*.pages.example.org"]
+            rules:
+              - backendRefs:
+                  - name: test-git-pages
+                    port: 80
+
+  - it: does not create a Gateway
+    template: gateway.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

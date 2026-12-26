@@ -1,0 +1,270 @@
+suite: validation of the values
+release:
+  name: test
+# Includes git-pages.validate.
+templates:
+  - configmap.yaml
+tests:
+  - it: rejects an access key in config
+    set:
+      config.storage.s3.access-key-id: key
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.storage.s3 must not contain credentials; use storage.s3.accessKeyId/secretAccessKey or storage.s3.existingSecret"
+
+  - it: rejects a secret key in config
+    set:
+      config.storage.s3.secret-access-key: secret
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.storage.s3 must not contain credentials; use storage.s3.accessKeyId/secretAccessKey or storage.s3.existingSecret"
+
+  - it: rejects an unknown storage type
+    set:
+      storage.type: nfs
+    asserts:
+      - failedTemplate:
+          errorMessage: 'storage.type must be ''fs'' or ''s3'', not "nfs"'
+
+  - it: rejects S3 without an endpoint
+    set:
+      storage.type: s3
+      storage.s3.bucket: pages
+      storage.s3.existingSecret: pages-s3
+    asserts:
+      - failedTemplate:
+          errorMessage: "storage.type=s3 requires storage.s3.endpoint and storage.s3.bucket"
+
+  - it: rejects S3 without a bucket
+    set:
+      storage.type: s3
+      storage.s3.endpoint: s3:9000
+      storage.s3.existingSecret: pages-s3
+    asserts:
+      - failedTemplate:
+          errorMessage: "storage.type=s3 requires storage.s3.endpoint and storage.s3.bucket"
+
+  - it: rejects an S3 endpoint with a scheme
+    set:
+      storage.type: s3
+      storage.s3.endpoint: https://s3:9000
+      storage.s3.bucket: pages
+      storage.s3.existingSecret: pages-s3
+    asserts:
+      - failedTemplate:
+          errorMessage: "storage.s3.endpoint must not include a scheme; use storage.s3.insecure for plain HTTP"
+
+  - it: rejects S3 without credentials
+    set:
+      storage.type: s3
+      storage.s3.endpoint: s3:9000
+      storage.s3.bucket: pages
+    asserts:
+      - failedTemplate:
+          errorMessage: "storage.type=s3 requires storage.s3.existingSecret, or both storage.s3.accessKeyId and storage.s3.secretAccessKey"
+
+  - it: rejects S3 with only an access key
+    set:
+      storage.type: s3
+      storage.s3.endpoint: s3:9000
+      storage.s3.bucket: pages
+      storage.s3.accessKeyId: key
+    asserts:
+      - failedTemplate:
+          errorMessage: "storage.type=s3 requires storage.s3.existingSecret, or both storage.s3.accessKeyId and storage.s3.secretAccessKey"
+
+  - it: rejects S3 with only a secret key
+    set:
+      storage.type: s3
+      storage.s3.endpoint: s3:9000
+      storage.s3.bucket: pages
+      storage.s3.secretAccessKey: secret
+    asserts:
+      - failedTemplate:
+          errorMessage: "storage.type=s3 requires storage.s3.existingSecret, or both storage.s3.accessKeyId and storage.s3.secretAccessKey"
+
+  - it: accepts S3 with an existing Secret
+    set:
+      storage.type: s3
+      storage.s3.endpoint: s3:9000
+      storage.s3.bucket: pages
+      storage.s3.existingSecret: pages-s3
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects RustFS with an S3 endpoint
+    set:
+      rustfs.enabled: true
+      storage.s3.endpoint: s3:9000
+    asserts:
+      - failedTemplate:
+          errorMessage: "rustfs.enabled sets the S3 endpoint and credentials itself; of storage.s3, only bucket can be used with it"
+
+  - it: rejects RustFS with an S3 access key
+    set:
+      rustfs.enabled: true
+      storage.s3.accessKeyId: key
+    asserts:
+      - failedTemplate:
+          errorMessage: "rustfs.enabled sets the S3 endpoint and credentials itself; of storage.s3, only bucket can be used with it"
+
+  - it: rejects RustFS with an S3 secret key
+    set:
+      rustfs.enabled: true
+      storage.s3.secretAccessKey: secret
+    asserts:
+      - failedTemplate:
+          errorMessage: "rustfs.enabled sets the S3 endpoint and credentials itself; of storage.s3, only bucket can be used with it"
+
+  - it: rejects RustFS with an existing S3 Secret
+    set:
+      rustfs.enabled: true
+      storage.s3.existingSecret: pages-s3
+    asserts:
+      - failedTemplate:
+          errorMessage: "rustfs.enabled sets the S3 endpoint and credentials itself; of storage.s3, only bucket can be used with it"
+
+  - it: accepts RustFS with another bucket
+    set:
+      rustfs.enabled: true
+      storage.s3.bucket: pages
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects RustFS with TLS
+    set:
+      rustfs.enabled: true
+      rustfs.tls.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "rustfs.tls and rustfs.mtls are not supported; git-pages talks to the bundled RustFS over plain HTTP"
+
+  - it: rejects RustFS with mTLS
+    set:
+      rustfs.enabled: true
+      rustfs.mtls.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "rustfs.tls and rustfs.mtls are not supported; git-pages talks to the bundled RustFS over plain HTTP"
+
+  - it: rejects RustFS with the same resource names
+    set:
+      rustfs.enabled: true
+      fullnameOverride: pages
+      rustfs.fullnameOverride: pages
+    asserts:
+      - failedTemplate:
+          errorMessage: "git-pages and RustFS would use the same resource names; set fullnameOverride or rustfs.fullnameOverride"
+
+  - it: rejects multiple replicas with a ReadWriteOnce volume
+    set:
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount > 1 requires storage.type=s3, or persistence with the ReadWriteMany access mode"
+
+  - it: rejects multiple replicas without persistence
+    set:
+      replicaCount: 2
+      storage.fs.persistence.enabled: false
+      storage.fs.persistence.accessModes: [ReadWriteMany]
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount > 1 requires storage.type=s3, or persistence with the ReadWriteMany access mode"
+
+  - it: accepts multiple replicas with a ReadWriteMany volume
+    set:
+      replicaCount: 2
+      storage.fs.persistence.accessModes: [ReadWriteMany]
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects the expiration of sites without persistence
+    set:
+      storage.fs.persistence.enabled: false
+      maintenance.expireSites.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "maintenance jobs require persistent storage"
+
+  - it: rejects the expiration of audit records without persistence
+    set:
+      storage.fs.persistence.enabled: false
+      maintenance.expireAudit.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "maintenance jobs require persistent storage"
+
+  - it: rejects more replicas than audit node IDs
+    set:
+      replicaCount: 64
+      storage.fs.persistence.accessModes: [ReadWriteMany]
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be at most 63 (limit of audit node IDs)"
+
+  - it: accepts as many replicas as audit node IDs
+    set:
+      replicaCount: 63
+      storage.fs.persistence.accessModes: [ReadWriteMany]
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects Caddy with an Ingress
+    set:
+      caddy.enabled: true
+      ingress.enabled: true
+      ingress.hosts: [pages.example.org]
+    asserts:
+      - failedTemplate:
+          errorMessage: "caddy.enabled terminates TLS itself and cannot be combined with ingress or httpRoute"
+
+  - it: rejects Caddy with an HTTPRoute
+    set:
+      caddy.enabled: true
+      httpRoute.enabled: true
+      httpRoute.parentRefs: [{name: gateway}]
+    asserts:
+      - failedTemplate:
+          errorMessage: "caddy.enabled terminates TLS itself and cannot be combined with ingress or httpRoute"
+
+  - it: rejects an Ingress without hosts
+    set:
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "ingress.enabled requires ingress.hosts"
+
+  - it: rejects a Gateway without an HTTPRoute
+    set:
+      gateway.enabled: true
+      gateway.className: cilium
+      gateway.listeners: [{name: http, protocol: HTTP, port: 80}]
+    asserts:
+      - failedTemplate:
+          errorMessage: "gateway.enabled requires httpRoute.enabled"
+
+  - it: rejects a Gateway without a class
+    set:
+      gateway.enabled: true
+      httpRoute.enabled: true
+      gateway.listeners: [{name: http, protocol: HTTP, port: 80}]
+    asserts:
+      - failedTemplate:
+          errorMessage: "gateway.enabled requires gateway.className and gateway.listeners"
+
+  - it: rejects a Gateway without listeners
+    set:
+      gateway.enabled: true
+      httpRoute.enabled: true
+      gateway.className: cilium
+    asserts:
+      - failedTemplate:
+          errorMessage: "gateway.enabled requires gateway.className and gateway.listeners"
+
+  - it: rejects an HTTPRoute without a Gateway
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "httpRoute.enabled requires httpRoute.parentRefs or gateway.enabled"
