@@ -73,6 +73,32 @@ tests:
                 name: git-pages-rustfs
                 key: RUSTFS_SECRET_KEY
 
+  - it: waits for RustFS before starting git-pages
+    template: statefulset.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-rustfs
+      - equal:
+          path: spec.template.spec.initContainers[0].env
+          value:
+            - name: ENDPOINT
+              value: test-rustfs-svc:9000
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: http://\$ENDPOINT/health/ready
+
+  # The init container relies on this endpoint.
+  - it: matches the readiness probe of RustFS
+    template: charts/rustfs/templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health/ready
+
   - it: creates neither a volume claim nor its own Secret
     templates:
       - pvc.yaml
