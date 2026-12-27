@@ -7,3 +7,4 @@ ci/
 tests/
 .github/
 .releaserc.json
+renovate.json

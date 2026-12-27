@@ -65,11 +65,11 @@ jobs:
       # The plugin's binary also works on its own, independent of the Helm version of the runner.
       - name: Install helm-unittest
         env:
-          VERSION: 1.3.0
+          VERSION: v1.3.0
           SHA256: 086174ce86e866266a70d1144764a8eac7dc04b9825141df09df0900773b040a
         run: |
           curl -fsSL --retry 3 -o /tmp/helm-unittest.tar.gz \
-            "https://github.com/helm-unittest/helm-unittest/releases/download/v$VERSION/helm-unittest-linux-amd64-$VERSION.tgz"
+            "https://github.com/helm-unittest/helm-unittest/releases/download/$VERSION/helm-unittest-linux-amd64-${VERSION#v}.tgz"
           echo "$SHA256  /tmp/helm-unittest.tar.gz" | sha256sum --check
           mkdir /tmp/helm-unittest
           tar -xzf /tmp/helm-unittest.tar.gz -C /tmp/helm-unittest

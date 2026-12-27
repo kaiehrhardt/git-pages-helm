@@ -202,6 +202,12 @@ Once the tests on `main` have passed, the [release job](.releaserc.json) updates
 pushes the chart to `oci://ghcr.io/kaiehrhardt/charts/git-pages`. Do not change `version` or push tags
 manually. For a new git-pages release, update `appVersion` in a `fix` or `feat` commit.
 
+[Renovate](https://docs.renovatebot.com) opens pull requests for new versions of git-pages, the RustFS
+chart, the kubectl image, and everything used in the workflows, as configured in
+[renovate.json](renovate.json). Updates of the chart itself are `fix` or `feat` commits and thus lead to a
+release, updates of the workflows are `ci` commits. This needs the
+[Renovate GitHub App](https://github.com/apps/renovate) to be installed for the repository.
+
 No secrets need to be configured. The release job pushes to `main` with the `GITHUB_TOKEN`, so a branch
 protection rule that requires pull requests would block it.
 
