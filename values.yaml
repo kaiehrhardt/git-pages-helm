@@ -73,7 +73,7 @@ storage:
       image:
         # Must contain kubectl and a shell.
         repository: docker.io/alpine/kubectl
-        tag: 1.37.4
+        tag: 1.38.0
         pullPolicy: IfNotPresent
       resources: {}
 
