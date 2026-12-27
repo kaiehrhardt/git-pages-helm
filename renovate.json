@@ -1,0 +1,65 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "semanticCommits": "enabled",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "git-pages itself",
+      "managerFilePatterns": ["/^Chart\\.yaml$/"],
+      "matchStrings": ["appVersion: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "codeberg.org/git-pages/git-pages",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Tools downloaded in the workflows, with their checksums",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/"],
+      "matchStrings": [
+        "VERSION: (?<currentValue>v\\S+)\\s+SHA256: (?<currentDigest>[a-f0-9]{64})[\\s\\S]*?https://github\\.com/(?<depName>[^/\\s]+/[^/\\s]+)/releases/download/"
+      ],
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "Plugins of semantic-release",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yaml$/"],
+      "matchStrings": [
+        "\\n\\s+(?<depName>@semantic-release/[a-z-]+|conventional-changelog-[a-z-]+)@(?<currentValue>\\d\\S*)"
+      ],
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Changes of the workflows do not trigger a release",
+      "matchFileNames": [".github/workflows/**"],
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "Changes of the published chart must trigger a release",
+      "matchFileNames": ["Chart.yaml", "values.yaml"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "New features in git-pages are new features of the chart",
+      "matchFileNames": ["Chart.yaml"],
+      "matchPackageNames": ["codeberg.org/git-pages/git-pages"],
+      "matchUpdateTypes": ["minor", "major"],
+      "semanticCommitType": "feat"
+    },
+    {
+      "description": "Pull requests do not test the release job, so keep these together",
+      "matchDatasources": ["npm"],
+      "matchFileNames": [".github/workflows/**"],
+      "groupName": "semantic-release"
+    },
+    {
+      "description": "The current major versions need Node 26, but the action runs on Node 24",
+      "matchDatasources": ["npm"],
+      "matchFileNames": [".github/workflows/**"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
